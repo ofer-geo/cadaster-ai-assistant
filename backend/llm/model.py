@@ -11,7 +11,7 @@ DEFAULT_FALLBACK_MODELS = "gemini-flash-lite-latest,gemini-3.1-flash-lite,gemini
 # Retries per model before moving on to the next fallback model.
 # Kept low so an overloaded model (503) fails over quickly instead of
 # holding the request open for a minute.
-MAX_RETRIES_PER_MODEL = int(os.getenv("GEMINI_MAX_RETRIES", "1"))
+MAX_RETRIES_PER_MODEL = int(os.getenv("GEMINI_MAX_RETRIES", "0"))
 
 
 def _build_model(name: str) -> ChatGoogleGenerativeAI:

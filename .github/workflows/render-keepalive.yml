@@ -1,0 +1,22 @@
+name: Render Keep Warm
+
+on:
+  schedule:
+    # Render's free plan sleeps after 15 minutes without traffic, and the
+    # first request after that takes 30-50 seconds. Ping every 10 minutes.
+    # (GitHub may delay scheduled runs by a few minutes.)
+    - cron: "*/10 * * * *"
+
+  workflow_dispatch:
+
+jobs:
+  ping-backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+
+    steps:
+      - name: Ping backend health endpoint
+        run: |
+          curl --fail --silent --show-error \
+            --max-time 90 --retry 2 --retry-delay 5 \
+            https://cadaster-ai-assistant.onrender.com/health

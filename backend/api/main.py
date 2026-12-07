@@ -1,6 +1,6 @@
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from google.genai.errors import ServerError
+from backend.llm.fallback import ModelsUnavailableError
 from pydantic import BaseModel
 
 from backend.agent.assistant import CadasterAssistant
@@ -113,7 +113,7 @@ def chat(request: ChatRequest) -> ChatResponse:
             detail=str(exc),
         ) from exc
 
-    except ServerError as exc:
+    except ModelsUnavailableError as exc:
         # All Gemini models (primary and fallbacks) are overloaded.
         logger.warning("LLM unavailable: %s", exc)
         raise HTTPException(
