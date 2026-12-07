@@ -1,8 +1,9 @@
 from langchain.agents import create_agent
+from langchain.agents.middleware import ModelFallbackMiddleware
 from langgraph.checkpoint.memory import InMemorySaver
 
 from backend.agent.prompt import SYSTEM_PROMPT
-from backend.llm.model import get_model
+from backend.llm.model import get_models
 from backend.tools.parcel_tools import (
     get_current_parcel,
     get_parcel_statistics_tool,
@@ -20,7 +21,13 @@ def create_cadaster_agent():
     Conversations are stored only while the Python process is running.
     """
 
-    model = get_model()
+    primary_model, *fallback_models = get_models()
+
+    # If the primary model fails (e.g. Gemini 503 "high demand"),
+    # retry the same call on each fallback model in order.
+    middleware = (
+        [ModelFallbackMiddleware(*fallback_models)] if fallback_models else []
+    )
 
     tools = [
         get_current_parcel,
@@ -33,8 +40,9 @@ def create_cadaster_agent():
     checkpointer = InMemorySaver()
 
     return create_agent(
-        model=model,
+        model=primary_model,
         tools=tools,
         system_prompt=SYSTEM_PROMPT,
         checkpointer=checkpointer,
+        middleware=middleware,
     )
