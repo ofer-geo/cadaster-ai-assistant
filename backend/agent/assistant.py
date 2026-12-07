@@ -5,6 +5,7 @@ from typing import Any
 
 from backend.agent.agent_factory import create_cadaster_agent
 from backend.database.repository import get_parcels_geojson
+from backend.tools.parcel_tools import SHOW_ON_MAP_TOOL_NAME
 
 
 
@@ -148,9 +149,24 @@ class CadasterAssistant:
         # Only inspect messages generated after the latest user message.
         current_turn_messages = messages[latest_human_index + 1:]
 
-        for message in current_turn_messages:
-            if getattr(message, "type", "") != "tool":
-                continue
+        tool_messages = [
+            message
+            for message in current_turn_messages
+            if getattr(message, "type", "") == "tool"
+        ]
+
+        # If the agent explicitly chose what to show on the map,
+        # display only those parcels instead of every tool result.
+        map_messages = [
+            message
+            for message in tool_messages
+            if getattr(message, "name", "") == SHOW_ON_MAP_TOOL_NAME
+        ]
+
+        if map_messages:
+            tool_messages = map_messages[-1:]
+
+        for message in tool_messages:
 
             content = getattr(message, "content", None)
 

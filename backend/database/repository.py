@@ -40,6 +40,36 @@ def get_current_parcel_records(parcel_uid: str) -> list[dict]:
 
 
 
+def get_current_parcels_by_uids(parcel_uids: list[str]) -> list[dict]:
+    """Return the current versions of several parcels by UID."""
+
+    normalized_uids = sorted(
+        {uid.strip().upper() for uid in parcel_uids if uid and uid.strip()}
+    )
+
+    if not normalized_uids:
+        return []
+
+    with get_connection() as conn:
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(
+                """
+                SELECT
+                    parcel_version_id,
+                    parcel_uid,
+                    plot_number,
+                    status,
+                    district_name
+                FROM analytics.mart_current_parcels
+                WHERE upper(parcel_uid) = ANY(%s)
+                ORDER BY parcel_uid, status
+                """,
+                (normalized_uids,),
+            )
+
+            return cur.fetchall()
+
+
 def get_parcel_history(parcel_uid: str) -> dict:
     """Return parcel versions and parent-child lineage."""
 

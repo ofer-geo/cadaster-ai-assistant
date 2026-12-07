@@ -1,9 +1,14 @@
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from google.genai.errors import ServerError
 from pydantic import BaseModel
 
 from backend.agent.assistant import CadasterAssistant
-from backend.database.repository import get_current_parcels_geojson
+from backend.database.repository import (
+    get_current_parcels_by_uids,
+    get_current_parcels_geojson,
+    get_parcels_geojson,
+)
 from typing import Any
 import os
 import logging
@@ -68,6 +73,25 @@ def current_parcels_geojson() -> dict:
         ) from exc
 
 
+@app.get("/parcels/geojson")
+def parcels_geojson_by_uid(uids: str) -> dict:
+    """Return current geometries for comma-separated parcel UIDs."""
+
+    parcel_uids = [uid for uid in uids.split(",") if uid.strip()][:200]
+
+    try:
+        records = get_current_parcels_by_uids(parcel_uids)
+        return get_parcels_geojson(
+            [record["parcel_version_id"] for record in records]
+        )
+    except Exception as exc:
+        logger.exception("Failed to load parcels %s", parcel_uids)
+        raise HTTPException(
+            status_code=500,
+            detail="Could not load parcels.",
+        ) from exc
+
+
 @app.post("/chat", response_model=ChatResponse)
 def chat(request: ChatRequest) -> ChatResponse:
     try:
@@ -89,7 +113,19 @@ def chat(request: ChatRequest) -> ChatResponse:
             detail=str(exc),
         ) from exc
 
+    except ServerError as exc:
+        # All Gemini models (primary and fallbacks) are overloaded.
+        logger.warning("LLM unavailable: %s", exc)
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "The AI model is busy right now. "
+                "Please try again in a moment."
+            ),
+        ) from exc
+
     except Exception as exc:
+        logger.exception("Chat request failed")
         raise HTTPException(
             status_code=500,
             detail="The assistant could not process the request.",

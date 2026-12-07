@@ -10,23 +10,27 @@ if (!API_BASE_URL) {
   throw new Error("VITE_API_BASE_URL is not configured.");
 }
 
-function getTextContent(children) {
-  if (
-    typeof children === "string" ||
-    typeof children === "number"
-  ) {
-    return String(children);
-  }
+const PARCEL_LINK_PREFIX = "#parcel-";
 
-  if (Array.isArray(children)) {
-    return children.map(getTextContent).join("");
-  }
+// Turn every parcel ID (PAR-123) in an answer into a markdown link,
+// which is then rendered as a button that zooms the map to the parcel.
+// Existing markdown links and inline code are left untouched.
+function linkifyParcelIds(text) {
+  return String(text ?? "").replace(
+    /(`[^`]*`|\[[^\]]*\]\([^)]*\))|\b(PAR-\d+)\b/gi,
+    (match, skipped, parcelUid) =>
+      skipped
+        ? skipped
+        : `[${parcelUid}](${PARCEL_LINK_PREFIX}${parcelUid.toUpperCase()})`
+  );
+}
 
-  if (children?.props?.children) {
-    return getTextContent(children.props.children);
-  }
-
-  return "";
+function featuresForParcel(geojson, parcelUid) {
+  return (geojson?.features ?? []).filter(
+    (feature) =>
+      String(feature.properties?.parcel_uid ?? "").toUpperCase() ===
+      parcelUid
+  );
 }
 
 function App() {
@@ -75,16 +79,54 @@ function App() {
     loadCurrentParcels();
   }, []);
 
-  function focusParcel(parcelUid) {
-    setSelectedParcel((currentSelection) => {
-      if (currentSelection?.parcelUid === parcelUid) {
-        return null;
-      }
+  async function focusParcel(parcelUid) {
+    if (selectedParcel?.parcelUid === parcelUid) {
+      setSelectedParcel(null);
+      return;
+    }
 
-      return {
-        parcelUid,
-        requestId: Date.now(),
-      };
+    // The parcel may come from an earlier answer and not be on the map
+    // right now: fetch its geometry and add it before zooming to it.
+    if (featuresForParcel(geojson, parcelUid).length === 0) {
+      try {
+        const response = await fetch(
+          `${API_BASE_URL}/parcels/geojson?uids=${encodeURIComponent(parcelUid)}`
+        );
+
+        if (!response.ok) {
+          throw new Error(`Failed to load ${parcelUid}.`);
+        }
+
+        const data = await response.json();
+
+        if (!data.features?.length) {
+          return;
+        }
+
+        setGeojson((current) => {
+          const existingIds = new Set(
+            current.features.map((feature) => feature.id)
+          );
+
+          return {
+            ...current,
+            features: [
+              ...current.features,
+              ...data.features.filter(
+                (feature) => !existingIds.has(feature.id)
+              ),
+            ],
+          };
+        });
+      } catch (error) {
+        console.error(error);
+        return;
+      }
+    }
+
+    setSelectedParcel({
+      parcelUid,
+      requestId: Date.now(),
     });
   }
 
@@ -121,23 +163,27 @@ function App() {
         }),
       });
 
+      const data = await response.json().catch(() => ({}));
+
       if (!response.ok) {
-        throw new Error("The backend returned an error.");
-      }
-
-      const data = await response.json();
-
-      if (data.geojson?.features?.length > 0) {
-        setGeojson(data.geojson);
-
-        setMapTitle(
-          data.geojson.features.length === 1
-            ? "Parcel Result"
-            : "Query Results"
+        throw new Error(
+          data.detail || "Sorry, I could not connect to the assistant."
         );
       }
 
-      console.log("Chat response:", data);
+      // Every answer that refers to parcels re-centres the map on them.
+      if (data.geojson?.features?.length > 0) {
+        const parcelCount = new Set(
+          data.geojson.features.map(
+            (feature) => feature.properties?.parcel_uid
+          )
+        ).size;
+
+        setGeojson(data.geojson);
+        setMapTitle(
+          parcelCount === 1 ? "1 parcel" : `${parcelCount} parcels`
+        );
+      }
 
       const assistantMessage = {
         role: "assistant",
@@ -153,7 +199,7 @@ function App() {
 
       const errorMessage = {
         role: "assistant",
-        text: "Sorry, I could not connect to the assistant.",
+        text: error.message,
       };
 
       setMessages((currentMessages) => [
@@ -236,37 +282,39 @@ function App() {
                         </div>
                       ),
 
-                      td: ({ children }) => {
-                        const cellText = getTextContent(children);
-
-                        const parcelMatch = cellText.match(/\bPAR-\d+\b/i);
-
-                        if (!parcelMatch) {
-                          return <td>{children}</td>;
+                      a: ({ href, children }) => {
+                        if (!href?.startsWith(PARCEL_LINK_PREFIX)) {
+                          return (
+                            <a href={href} target="_blank" rel="noreferrer">
+                              {children}
+                            </a>
+                          );
                         }
 
-                        const parcelUid = parcelMatch[0].toUpperCase();
+                        const parcelUid = href.slice(
+                          PARCEL_LINK_PREFIX.length
+                        );
 
                         return (
-                          <td>
-                            <button
-                              type="button"
-                              className={
-                                selectedParcel?.parcelUid === parcelUid
-                                  ? "parcel-link selected"
-                                  : "parcel-link"
-                              }
-                              onClick={() => focusParcel(parcelUid)}
-                              title={`Zoom to ${parcelUid}`}
-                            >
-                              {children}
-                            </button>
-                          </td>
+                          <button
+                            type="button"
+                            className={
+                              selectedParcel?.parcelUid === parcelUid
+                                ? "parcel-link selected"
+                                : "parcel-link"
+                            }
+                            onClick={() => focusParcel(parcelUid)}
+                            title={`Zoom to ${parcelUid}`}
+                          >
+                            {children}
+                          </button>
                         );
                       },
                     }}
                   >
-                    {message.text}
+                    {message.role === "assistant"
+                      ? linkifyParcelIds(message.text)
+                      : message.text}
                   </ReactMarkdown>
                 </div>
               </div>

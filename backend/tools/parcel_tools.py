@@ -2,6 +2,7 @@ from langchain.tools import tool
 
 from backend.database.repository import (
     get_current_parcel_records,
+    get_current_parcels_by_uids,
     get_parcel_statistics,
     get_current_parcels_by_area,
     get_parcel_history,
@@ -109,3 +110,35 @@ def get_parcel_statistics_tool(
         district_name=district_name,
         lifecycle=lifecycle,
     )
+
+
+SHOW_ON_MAP_TOOL_NAME = "show_parcels_on_map"
+
+
+@tool(SHOW_ON_MAP_TOOL_NAME)
+def show_parcels_on_map(parcel_uids: list[str]) -> dict:
+    """Show specific parcels on the map and zoom to their extent.
+
+    The map normally displays every parcel returned by the other tools.
+    Call this tool when the map should focus on a specific set of parcels:
+    - the user asks to show, zoom to, locate, or highlight parcels;
+    - the user refers to parcels from earlier in the conversation
+      ("zoom to it", "show them on the map");
+    - your answer focuses on a subset of a larger result,
+      for example a single example overlap out of many.
+
+    When this tool is called, the map shows only these parcels.
+
+    Args:
+        parcel_uids: Parcel identifiers, for example ["PAR-1036", "PAR-1037"].
+            For an overlap, pass both parcels of the pair.
+    """
+    records = get_current_parcels_by_uids(parcel_uids)
+    found = {record["parcel_uid"].upper() for record in records}
+
+    return {
+        "shown_on_map": records,
+        "not_found": [
+            uid for uid in parcel_uids if uid.strip().upper() not in found
+        ],
+    }

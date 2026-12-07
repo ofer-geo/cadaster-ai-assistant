@@ -10,6 +10,7 @@ from backend.tools.parcel_tools import (
     get_parcel_history_tool,
     get_parcels_by_area,
     get_parcel_overlaps_tool,
+    show_parcels_on_map,
 )
 
 
@@ -35,6 +36,7 @@ def create_cadaster_agent():
         get_parcel_history_tool,
         get_parcels_by_area,
         get_parcel_overlaps_tool,
+        show_parcels_on_map,
     ]
 
     checkpointer = InMemorySaver()

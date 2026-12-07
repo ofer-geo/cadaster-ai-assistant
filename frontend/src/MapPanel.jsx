@@ -49,6 +49,20 @@ function fitMapToGeojson(map, geojson) {
   }
 }
 
+function getSelectedFeatures(geojson, selectedParcel) {
+  if (!selectedParcel?.parcelUid) {
+    return [];
+  }
+
+  const parcelUid = selectedParcel.parcelUid.toUpperCase();
+
+  return (geojson?.features ?? []).filter(
+    (feature) =>
+      String(feature.properties?.parcel_uid ?? "").toUpperCase() ===
+      parcelUid
+  );
+}
+
 function escapeHtml(value) {
   return String(value ?? "")
     .replaceAll("&", "&amp;")
@@ -66,11 +80,16 @@ function MapPanel({
   const mapContainerRef = useRef(null);
   const mapRef = useRef(null);
   const latestGeojsonRef = useRef(geojson);
+  const selectedParcelRef = useRef(selectedParcel);
   const [clickedParcelUid, setClickedParcelUid] = useState(null);
 
   useEffect(() => {
     latestGeojsonRef.current = geojson;
   }, [geojson]);
+
+  useEffect(() => {
+    selectedParcelRef.current = selectedParcel;
+  }, [selectedParcel]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -99,19 +118,15 @@ function MapPanel({
       ["==", ["get", "parcel_uid"], selectedParcel.parcelUid],
     ]);
 
-    const selectedFeature = geojson.features.find(
-      (feature) =>
-        String(feature.properties?.parcel_uid ?? "").toUpperCase() ===
-      selectedParcel.parcelUid.toUpperCase()
-    );
+    const selectedFeatures = getSelectedFeatures(geojson, selectedParcel);
 
-    if (!selectedFeature) {
+    if (selectedFeatures.length === 0) {
       return;
     }
 
     fitMapToGeojson(map, {
       type: "FeatureCollection",
-      features: [selectedFeature],
+      features: selectedFeatures,
     });
   }, [selectedParcel, geojson]);
 
@@ -381,7 +396,20 @@ function MapPanel({
     }
 
     source.setData(geojson);
-    fitMapToGeojson(map, geojson);
+
+    // If a parcel is selected (e.g. it was just fetched and added after
+    // a click in the chat), keep the zoom on it; otherwise fit all results.
+    const selectedFeatures = getSelectedFeatures(
+      geojson,
+      selectedParcelRef.current
+    );
+
+    fitMapToGeojson(
+      map,
+      selectedFeatures.length > 0
+        ? { type: "FeatureCollection", features: selectedFeatures }
+        : geojson
+    );
   }, [geojson]);
 
   return (
