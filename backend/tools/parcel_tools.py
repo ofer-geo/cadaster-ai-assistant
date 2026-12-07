@@ -4,7 +4,7 @@ from backend.database.repository import (
     get_current_parcel_records,
     get_current_parcels_by_uids,
     get_parcel_statistics,
-    get_current_parcels_by_area,
+    get_parcel_versions,
     get_parcel_history,
     get_parcel_overlaps,
 )
@@ -37,23 +37,35 @@ def get_parcel_history_tool(parcel_uid: str) -> dict:
 
 @tool
 def get_parcels_by_area(
-    area_name: str,
+    area_name: str | None = None,
     status: str | None = None,
+    lifecycle: str = "current",
 ) -> list[dict]:
-    """Return current parcels within an administrative area.
+    """List parcels, optionally within an administrative area.
 
-    Use this when the user asks which parcels are located in a named area,
-    or asks for approved or in-process parcels in that area.
+    Use this when the user asks to list or show parcels, for example:
+    - which parcels are located in a named area;
+    - approved or in-process parcels in an area;
+    - retired (historical) parcels, in an area or in the whole database.
 
     For now, the administrative area is matched against district names.
 
     Args:
-        area_name: Administrative area name, for example Mjini.
-        status: Optional parcel status, such as approved or in_process.
+        area_name: Optional district name, for example Mjini.
+            Omit it to list parcels from all districts.
+        status: Optional status: approved, in_process, or retired.
+        lifecycle:
+            current for parcels valid today (default);
+            retired for historical parcel versions that are no longer valid;
+            all for both.
     """
-    return get_current_parcels_by_area(
+    if status == "retired":
+        lifecycle, status = "retired", None
+
+    return get_parcel_versions(
         area_name=area_name,
         status=status,
+        lifecycle=lifecycle,
     )
 
 

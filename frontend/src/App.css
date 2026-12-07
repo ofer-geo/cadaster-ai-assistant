@@ -315,6 +315,12 @@ input {
   border-color: #1d4ed8;
 }
 
+.legend-symbol.retired {
+  background: rgba(156, 163, 175, 0.25);
+  border-color: #4b5563;
+  border-style: dashed;
+}
+
 .parcel-popup {
   min-width: 240px;
   font-size: 15px;

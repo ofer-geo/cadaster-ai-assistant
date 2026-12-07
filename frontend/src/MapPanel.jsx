@@ -210,6 +210,16 @@ function MapPanel({
         type: "fill",
         source: "query-results",
         filter: ["==", ["geometry-type"], "Polygon"],
+        layout: {
+          // Draw retired (historical) versions underneath current ones.
+          "fill-sort-key": [
+            "match",
+            ["get", "status"],
+            "retired",
+            0,
+            1,
+          ],
+        },
         paint: {
           "fill-color": [
             "match",
@@ -218,9 +228,33 @@ function MapPanel({
             "#16a34a",
             "in_process",
             "#2563eb",
+            "retired",
+            "#9ca3af",
             "#6b7280",
           ],
-          "fill-opacity": 0.4,
+          "fill-opacity": [
+            "match",
+            ["get", "status"],
+            "retired",
+            0.25,
+            0.4,
+          ],
+        },
+      });
+
+      map.addLayer({
+        id: "query-results-retired-outline",
+        type: "line",
+        source: "query-results",
+        filter: [
+          "all",
+          ["==", ["geometry-type"], "Polygon"],
+          ["==", ["get", "status"], "retired"],
+        ],
+        paint: {
+          "line-color": "#4b5563",
+          "line-width": 2,
+          "line-dasharray": [2, 2],
         },
       });
 
@@ -228,7 +262,11 @@ function MapPanel({
         id: "query-results-outline",
         type: "line",
         source: "query-results",
-        filter: ["==", ["geometry-type"], "Polygon"],
+        filter: [
+          "all",
+          ["==", ["geometry-type"], "Polygon"],
+          ["!=", ["get", "status"], "retired"],
+        ],
         paint: {
           "line-color": [
             "match",
@@ -351,6 +389,15 @@ function MapPanel({
                 ${escapeHtml(properties.valid_from ?? "—")}
               </span>
             </div>
+
+            ${
+              properties.valid_to
+                ? `<div class="parcel-popup-row">
+                    <strong>Retired on:</strong>
+                    <span>${escapeHtml(properties.valid_to)}</span>
+                  </div>`
+                : ""
+            }
           </div>
         `;
 
@@ -436,6 +483,11 @@ function MapPanel({
             <div className="map-legend-item">
                 <span className="legend-symbol in-process" />
                 <span>In process</span>
+            </div>
+
+            <div className="map-legend-item">
+                <span className="legend-symbol retired" />
+                <span>Retired</span>
             </div>
         </div>
     </div>

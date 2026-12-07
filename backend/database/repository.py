@@ -70,6 +70,65 @@ def get_current_parcels_by_uids(parcel_uids: list[str]) -> list[dict]:
             return cur.fetchall()
 
 
+def get_parcel_versions(
+    area_name: str | None = None,
+    status: str | None = None,
+    lifecycle: str = "current",
+) -> list[dict]:
+    """List parcel versions, optionally filtered by district and status.
+
+    lifecycle:
+        current - versions that are valid today (valid_to IS NULL);
+        retired - historical versions that are no longer valid;
+        all     - both.
+    """
+
+    conditions: list[str] = []
+    parameters: list[object] = []
+
+    if lifecycle == "current":
+        conditions.append("valid_to IS NULL")
+    elif lifecycle == "retired":
+        conditions.append("valid_to IS NOT NULL")
+    elif lifecycle != "all":
+        raise ValueError(
+            "lifecycle must be one of: current, retired, all."
+        )
+
+    if area_name:
+        conditions.append("lower(district_name) = lower(%s)")
+        parameters.append(area_name)
+
+    if status:
+        conditions.append("status = %s")
+        parameters.append(status)
+
+    where_clause = (
+        "WHERE " + " AND ".join(conditions) if conditions else ""
+    )
+
+    with get_connection() as conn:
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(
+                f"""
+                SELECT
+                    parcel_version_id,
+                    parcel_uid,
+                    plot_number,
+                    status,
+                    valid_from,
+                    valid_to,
+                    district_name
+                FROM analytics.mart_parcel_history
+                {where_clause}
+                ORDER BY parcel_uid, valid_from
+                """,
+                tuple(parameters),
+            )
+
+            return cur.fetchall()
+
+
 def get_parcel_history(parcel_uid: str) -> dict:
     """Return parcel versions and parent-child lineage."""
 
